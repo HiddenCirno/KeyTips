@@ -7,7 +7,7 @@ using HarmonyLib;
 namespace KeyTips
 {
     [HarmonyPatch(typeof(GetActionsClass), nameof(GetActionsClass.smethod_5))]
-    public class VulcanCore_GetActionsClass_LockedDoorHint_Patch
+    public class DoorLockedNoticePatch
     {
         [HarmonyPostfix]
         public static void Postfix(GamePlayerOwner owner, WorldInteractiveObject worldInteractiveObject, ref ActionsReturnClass __result)
@@ -35,7 +35,7 @@ namespace KeyTips
     }
 
     [HarmonyPatch(typeof(GetActionsClass), nameof(GetActionsClass.smethod_13))]
-    public class VulcanCore_KeycardDoor_DirectNotify_Patch
+    public class KeyCardDoorLockedNoticePatch
     {
         [HarmonyPostfix]
         public static void Postfix(GamePlayerOwner owner, KeycardDoor door, bool isProxy, ref ActionsReturnClass __result)
@@ -60,12 +60,12 @@ namespace KeyTips
     }
 
     [HarmonyPatch(typeof(KeycardDoor), "UnlockOperation")]
-    public class VulcanCore_UnlockOperation_KeyCard_Notify_Postfix
+    public class KeyCardDoorOpenNoticePatch
     {
         [HarmonyPostfix]
-        public static void Postfix(KeyComponent key, ref GStruct156<KeyInteractionResultClass> __result)
+        public static void Postfix(KeyComponent key, Player player, ref GStruct156<KeyInteractionResultClass> __result)
         {
-            if (__result.Failed || __result.Value == null || !__result.Value.Succeed)
+            if (__result.Failed || __result.Value == null || !__result.Value.Succeed || player==null)
             {
                 return;
             }
@@ -73,20 +73,34 @@ namespace KeyTips
             string keyName = LocaleManagerClass.LocaleManagerClass.method_4(key.Template.KeyId + " Name");
             int maxUsage = key.Template.MaximumNumberOfUsage;
             string usageTip = maxUsage > 0 ? string.Format("key_and_keycard_usage".i18n(), maxUsage - key.NumberOfUsages, maxUsage) : "";
-
-            NotificationManagerClass.DisplayMessageNotification(
-                string.Format("key_and_keycard_using".i18n(), keyName, usageTip),
-                ENotificationDurationType.Default,
-                ENotificationIconType.Default,
-                null
-            );
-
-            if (maxUsage > 0 && key.NumberOfUsages >= maxUsage)
+            if (player.IsYourPlayer)
             {
+                //明天加个玩家兼容
                 NotificationManagerClass.DisplayMessageNotification(
-                    string.Format("key_and_keycard_broken".i18n(), keyName),
+                    string.Format("key_and_keycard_using".i18n(), keyName, usageTip),
                     ENotificationDurationType.Default,
-                    ENotificationIconType.Alert,
+                    ENotificationIconType.Default,
+                    null
+                );
+
+                if (maxUsage > 0 && key.NumberOfUsages >= maxUsage)
+                {
+                    NotificationManagerClass.DisplayMessageNotification(
+                        string.Format("key_and_keycard_broken".i18n(), keyName),
+                        ENotificationDurationType.Default,
+                        ENotificationIconType.Alert,
+                        null
+                    );
+                }
+            }
+            else
+            {
+                var name = player.Profile.Info.Nickname ?? "Nikita Buyanov";
+
+                NotificationManagerClass.DisplayMessageNotification(
+                    string.Format("teammate_key_and_keycard_using".i18n(), name, keyName, usageTip),
+                    ENotificationDurationType.Default,
+                    ENotificationIconType.Default,
                     null
                 );
             }
@@ -94,12 +108,12 @@ namespace KeyTips
     }
 
     [HarmonyPatch(typeof(WorldInteractiveObject), "UnlockOperation")]
-    public class VulcanCore_UnlockOperation_World_Notify_Postfix
+    public class DoorOpenNoticePatch
     {
         [HarmonyPostfix]
-        public static void Postfix(KeyComponent key, ref GStruct156<KeyInteractionResultClass> __result)
+        public static void Postfix(KeyComponent key, Player player, ref GStruct156<KeyInteractionResultClass> __result)
         {
-            if (__result.Failed || __result.Value == null || !__result.Value.Succeed)
+            if (__result.Failed || __result.Value == null || !__result.Value.Succeed || player == null)
             {
                 return;
             }
@@ -108,19 +122,33 @@ namespace KeyTips
             int maxUsage = key.Template.MaximumNumberOfUsage;
             string usageTip = maxUsage > 0 ? string.Format("key_and_keycard_usage".i18n(), maxUsage - key.NumberOfUsages, maxUsage) : "";
 
-            NotificationManagerClass.DisplayMessageNotification(
+            if (player.IsYourPlayer)
+            {
+                NotificationManagerClass.DisplayMessageNotification(
                 string.Format("key_and_keycard_using".i18n(), keyName, usageTip),
                 ENotificationDurationType.Default,
                 ENotificationIconType.Default,
                 null
             );
 
-            if (maxUsage > 0 && key.NumberOfUsages >= maxUsage)
+                if (maxUsage > 0 && key.NumberOfUsages >= maxUsage)
+                {
+                    NotificationManagerClass.DisplayMessageNotification(
+                        string.Format("key_and_keycard_broken".i18n(), keyName),
+                        ENotificationDurationType.Default,
+                        ENotificationIconType.Alert,
+                        null
+                    );
+                }
+            }
+            else
             {
+                var name = player.Profile.Info.Nickname ?? "Nikita Buyanov";
+
                 NotificationManagerClass.DisplayMessageNotification(
-                    string.Format("key_and_keycard_broken".i18n(), keyName),
+                    string.Format("teammate_key_and_keycard_using".i18n(), name, keyName, usageTip),
                     ENotificationDurationType.Default,
-                    ENotificationIconType.Alert,
+                    ENotificationIconType.Default,
                     null
                 );
             }
