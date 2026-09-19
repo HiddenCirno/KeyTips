@@ -1,70 +1,90 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    KeyTips —— SPT 5.0 (BepInEx 6 / Unity IL2CPP) 版本
+
+    与旧 Mono 工程（netstandard2.1 + EscapeFromTarkov_Data\Managed）的关键差异：
+      · TargetFramework 必须是 net6.0 —— BepInEx 6 的 CoreCLR 宿主是 .NET 6.0.7
+      · IL2CPP 下没有 Managed 目录，游戏程序集是 Il2CppInterop 生成的代理程序集，
+        位于 BepInEx\interop，用通配引用一次性带上
+      · 入口基类是 BepInEx.Unity.IL2CPP.BasePlugin（不是 BaseUnityPlugin），
+        它本身不是 MonoBehaviour —— Awake/Start/Update/OnGUI 都不存在
+      · Newtonsoft.Json 在 interop 里是**代理壳**（JsonPropertyAttribute 不继承
+        System.Attribute），locales/*.json 改走 net6.0 自带的 System.Text.Json
+  -->
 
   <PropertyGroup>
-    <TargetFramework>netstandard2.1</TargetFramework>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
-	  <OutDir>I:\TKF\BepInEx\plugins\KeyTips</OutDir>
-	  <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-	  <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <AssemblyName>KeyTips</AssemblyName>
+    <RootNamespace>KeyTips</RootNamespace>
+    <!-- 与 PluginsInfo.VERSION 保持一致。程序集版本写在 PE 头里，属性面板能直接看到 ——
+         排查"部署的是不是最新构建"时比翻日志快得多。 -->
+    <Version>1.2.0</Version>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+
+    <!-- 直接输出到插件目录，省掉手工拷贝这个反复出错的环节。
+         ★ 关键收益：下面 locales\**\* 的 CopyToOutputDirectory 是相对 $(OutDir) 解析的，
+           所以 json 会**跟着 DLL 一起**落到插件目录 —— 原先只拷 DLL、忘了拷 locales，
+           会让 i18n 把词条键原样吐回来（本项目踩过）。 -->
+    <OutDir>I:\build\BepInEx\plugins\KeyTips</OutDir>
+
+    <!-- CS0649：ConfigurationManagerAttributes 的公开字段由对象初始化器赋值，编译器看不到，属误报
+         CS0436：同一类型在源码与引用程序集中都存在时（interop 与游戏程序集重叠）
+         CS8618：DTO / 配置字段允许为 null，可空标注不加噪声 -->
+    <NoWarn>$(NoWarn);CS0436;CS0108;CS0114;CS0649;CS8618</NoWarn>
   </PropertyGroup>
 
-	<ItemGroup>
-		<Reference Include="Comfort">
-			<HintPath>I:\TKF\EscapeFromTarkov_Data\Managed\Comfort.dll</HintPath>
-			<Private>False</Private>
-		</Reference>
-		<Reference Include="DissonanceVoip">
-			<HintPath>I:\TKF\EscapeFromTarkov_Data\Managed\DissonanceVoip.dll</HintPath>
-			<Private>False</Private>
-		</Reference>
-		<Reference Include="I:\TKF\BepInEx\core\0Harmony.dll">
-			<Private>False</Private>
-		</Reference>
-		<Reference Include="I:\TKF\BepInEx\core\BepInEx.dll">
-			<Private>False</Private>
-		</Reference>
+  <!-- 游戏根目录：换机器只需改这一处 -->
+  <PropertyGroup>
+    <GameDir>I:\build</GameDir>
+    <BepInExCore>$(GameDir)\BepInEx\core</BepInExCore>
+    <InteropDir>$(GameDir)\BepInEx\interop</InteropDir>
+  </PropertyGroup>
 
-		<Reference Include="I:\TKF\BepInEx\plugins\spt\*.dll">
-			<Private>False</Private>
-		</Reference>
+  <!-- BepInEx 6 宿主与运行时 -->
+  <ItemGroup>
+    <Reference Include="BepInEx.Core">
+      <HintPath>$(BepInExCore)\BepInEx.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BepInEx.Unity.IL2CPP">
+      <HintPath>$(BepInExCore)\BepInEx.Unity.IL2CPP.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(BepInExCore)\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Il2CppInterop.Runtime">
+      <HintPath>$(BepInExCore)\Il2CppInterop.Runtime.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Il2CppInterop.Common">
+      <HintPath>$(BepInExCore)\Il2CppInterop.Common.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
 
-		<Reference Include="I:\TKF\EscapeFromTarkov_Data\Managed\UnityEngine*.dll">
-			<Private>False</Private>
-		</Reference>
+  <!--
+    游戏代理程序集（含 Assembly-CSharp、UnityEngine.*、Comfort、DissonanceVoip、
+    ItemComponent.Types、Sirenix.* 等）。这些是 Il2CppInterop 生成的编译期绑定目标 ——
+    取代了 Mono 时代的反射。通配引用：游戏更新后重新生成 interop 即可，无需逐个维护。
+  -->
+  <ItemGroup>
+    <Reference Include="$(InteropDir)\*.dll">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
 
-		<Reference Include="I:\TKF\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll">
-			<Private>False</Private>
-		</Reference>
-
-		<Reference Include="ItemComponent.Types">
-			<HintPath>I:\TKF\EscapeFromTarkov_Data\Managed\ItemComponent.Types.dll</HintPath>
-			<Private>False</Private>
-		</Reference>
-
-		<Reference Include="Newtonsoft.Json">
-			<HintPath>I:\TKF\EscapeFromTarkov_Data\Managed\Newtonsoft.Json.dll</HintPath>
-			<Private>False</Private>
-		</Reference>
-
-		<Reference Include="Sirenix.Serialization">
-			<HintPath>I:\TKF\EscapeFromTarkov_Data\Managed\Sirenix.Serialization.dll</HintPath>
-			<Private>False</Private>
-		</Reference>
-
-		<Reference Include="System.Drawing.Design">
-			<HintPath>I:\TKF\EscapeFromTarkov_Data\Managed\System.Drawing.Design.dll</HintPath>
-		</Reference>
-
-		<Reference Include="System.Windows.Forms">
-			<HintPath>I:\TKF\EscapeFromTarkov_Data\Managed\System.Windows.Forms.dll</HintPath>
-			<Private>False</Private>
-		</Reference>
-	</ItemGroup>
-
-	<ItemGroup>
-		<None Include="locales\**\*">
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</None>
-	</ItemGroup>
+  <!-- 随插件分发的资源。locales 缺失会让所有提示退化成词条键原文，必须一起拷 -->
+  <ItemGroup>
+    <None Include="locales\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
 
 </Project>
